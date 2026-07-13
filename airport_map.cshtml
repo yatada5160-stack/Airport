@@ -2165,6 +2165,9 @@
     }
     var stateColors = { 'red': '#dc3545', 'yellow': '#ffc107', 'green': '#28a745', 'blue': '#007bff', 'gray': '#6c757d' };
     var stateTexts = { 'red': 'کمتر از 30 روز', 'yellow': 'کمتر از 60 روز', 'green': 'کمتر از 90 روز', 'blue': 'بیشتر از 90 روز', 'gray': 'فاقد قرارداد' };
+    function logAjaxError(context, xhr, status, err) {
+        console.error('[AirportMap] AJAX error (' + context + '):', status, err, xhr && xhr.responseText);
+    }
     $(document).ready(function () {
         initMap();
         bindEvents();
@@ -2227,11 +2230,13 @@
         $(document).on('mouseenter', '.gy-marker', function () {
             var id = $(this).data('id');
             var pop = $('#floorPop-' + id + ' .floor-pop-items');
-            if (pop.html() !== 'در حال بارگذاری...') return;
+            if (pop.data('loaded')) return;
+            pop.data('loaded', true);
             var url = '@Url.Action("GetAirportBankInfo", "AirportBank", new { area = "Public" })';
             $.ajax({
-                url: url, type: 'GET', data: { airportBankId: id }, success: function (res) {
-                    if (res.success && res.data) {
+                url: url, type: 'GET', data: { airportBankId: id },
+                success: function (res) {
+                    if (res && res.success && res.data) {
                         var floors = {};
                         $.each(res.data, function (i, item) { var key = item.layer || 'همکف'; if (!floors[key]) floors[key] = []; floors[key].push(item); });
                         var html = '';
@@ -2240,7 +2245,14 @@
                         });
                         if (!html) html = '<div style="padding:1rem;text-align:center;color:var(--text-faint);font-size:.8rem;">طبقه‌ای یافت نشد</div>';
                         pop.html(html);
+                    } else {
+                        pop.html('<div style="padding:1rem;text-align:center;color:var(--text-faint);font-size:.8rem;">اطلاعاتی یافت نشد</div>');
                     }
+                },
+                error: function (xhr, status, err) {
+                    logAjaxError('GetAirportBankInfo (hover)', xhr, status, err);
+                    pop.data('loaded', false);
+                    pop.html('<div style="padding:1rem;text-align:center;color:#dc3545;font-size:.8rem;">خطا در دریافت اطلاعات</div>');
                 }
             });
         });
@@ -2331,7 +2343,12 @@
                     $('#emptyFloorMsg').show();
                 }
             },
-            error: function () { $('#floorSelect').html(''); alert("خطا در دریافت اطلاعات"); }
+            error: function (xhr, status, err) {
+                logAjaxError('GetAirportBankInfo (overlay)', xhr, status, err);
+                $('#floorSelect').html('');
+                $('#emptyFloorMsg').show();
+                alert("خطا در دریافت اطلاعات");
+            }
         });
     }
     function closeOverlay() { $('.gy-qorfeh-overlay').removeClass('open'); }
