@@ -2165,6 +2165,15 @@
     }
     var stateColors = { 'red': '#dc3545', 'yellow': '#ffc107', 'green': '#28a745', 'blue': '#007bff', 'gray': '#6c757d' };
     var stateTexts = { 'red': 'کمتر از 30 روز', 'yellow': 'کمتر از 60 روز', 'green': 'کمتر از 90 روز', 'blue': 'بیشتر از 90 روز', 'gray': 'فاقد قرارداد' };
+    function escapeHtml(value) {
+        if (value === null || value === undefined) return '';
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
     $(document).ready(function () {
         initMap();
         bindEvents();
@@ -2188,24 +2197,24 @@
         var airportSelect = $('#airportSelect');
         airportSelect.html('<option value="">انتخاب فرودگاه</option>');
         $.each(serverAirports, function (i, ap) {
-            airportSelect.append('<option value="' + ap.Id + '">' + ap.NameFa + '</option>');
+            airportSelect.append('<option value="' + escapeHtml(ap.Id) + '">' + escapeHtml(ap.NameFa) + '</option>');
         });
         $.each(serverAirports, function (i, ap) {
             var coords = idToCoords[ap.Id];
             var iata = idToIata[ap.Id];
             var city = ap.City || '';
-            listHtml += '<div class="gy-airport-item" data-id="' + (ap.Id ?? "") + '" data-name="' + (ap.NameFa ?? "") + '" data-iata="' + (iata ?? "") + '">';
-            listHtml += '<div class="iata">' + iata + '</div>';
-            listHtml += '<div class="info"><div class="name">' + (ap.NameFa ?? "") + '</div><div class="city">' + (city ?? "") + '</div></div>';
+            listHtml += '<div class="gy-airport-item" data-id="' + escapeHtml(ap.Id ?? "") + '" data-name="' + escapeHtml(ap.NameFa ?? "") + '" data-iata="' + escapeHtml(iata ?? "") + '">';
+            listHtml += '<div class="iata">' + escapeHtml(iata) + '</div>';
+            listHtml += '<div class="info"><div class="name">' + escapeHtml(ap.NameFa ?? "") + '</div><div class="city">' + escapeHtml(city ?? "") + '</div></div>';
             listHtml += '<i class="bi bi-chevron-left chev"></i></div>';
             var xPct = ((coords.x - 20) / 970) * 100;
             var yPct = (coords.y / 960) * 100;
             var flipClass = (yPct < 20) ? ' flip-down' : '';
-            markersHtml += '<div class="gy-marker" id="marker-' + (ap.Id ?? "") + '" style="left:' + xPct + '%; top:' + yPct + '%;" data-id="' + (ap.Id ?? "") + '">';
+            markersHtml += '<div class="gy-marker" id="marker-' + escapeHtml(ap.Id ?? "") + '" style="left:' + xPct + '%; top:' + yPct + '%;" data-id="' + escapeHtml(ap.Id ?? "") + '">';
             markersHtml += '<div class="gy-pin-hit"><div class="gy-pulse-ring"></div>';
             markersHtml += '<svg class="gy-pin-img" viewBox="0 0 24 36"><path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 24 12 24s12-15 12-24C24 5.4 18.6 0 12 0zm0 16.5c-2.5 0-4.5-2-4.5-4.5S9.5 7.5 12 7.5s4.5 2 4.5 4.5-2 4.5-4.5 4.5z" fill="#E8282E"/></svg>';
-            markersHtml += '<div class="gy-marker-label"><span class="iata-mini">' + (iata ?? "") + '</span> ' + (ap.NameFa ?? "") + '</div>';
-            markersHtml += '<div class="gy-floor-pop' + flipClass + '" id="floorPop-' + (ap.Id ?? "") + '">';
+            markersHtml += '<div class="gy-marker-label"><span class="iata-mini">' + escapeHtml(iata ?? "") + '</span> ' + escapeHtml(ap.NameFa ?? "") + '</div>';
+            markersHtml += '<div class="gy-floor-pop' + flipClass + '" id="floorPop-' + escapeHtml(ap.Id ?? "") + '">';
             markersHtml += '<div class="gy-floor-pop-head"><i class="bi bi-layers"></i> انتخاب طبقه</div>';
             markersHtml += '<div class="floor-pop-items">در حال بارگذاری...</div></div>';
             markersHtml += '</div></div>';
@@ -2236,7 +2245,7 @@
                         $.each(res.data, function (i, item) { var key = item.layer || 'همکف'; if (!floors[key]) floors[key] = []; floors[key].push(item); });
                         var html = '';
                         $.each(floors, function (key, items) {
-                            html += '<button class="gy-floor-item" data-floor="' + key + '" data-airport="' + id + '"><div class="fnum">' + items.length + '</div><div class="ftext"><div class="flabel">طبقه ' + key + '</div><div class="fsub">' + items.length + ' مکان</div></div></button>';
+                            html += '<button class="gy-floor-item" data-floor="' + escapeHtml(key) + '" data-airport="' + escapeHtml(id) + '"><div class="fnum">' + items.length + '</div><div class="ftext"><div class="flabel">طبقه ' + escapeHtml(key) + '</div><div class="fsub">' + items.length + ' مکان</div></div></button>';
                         });
                         if (!html) html = '<div style="padding:1rem;text-align:center;color:var(--text-faint);font-size:.8rem;">طبقه‌ای یافت نشد</div>';
                         pop.html(html);
@@ -2318,7 +2327,7 @@
                     $('#statFloors').text(floorKeys.length);
                     var selectHtml = '';
                     $.each(floorKeys, function (i, key) {
-                        selectHtml += '<option value="' + key + '">طبقه ' + key + ' (' + groupedData[key].length + ' مکان)</option>';
+                        selectHtml += '<option value="' + escapeHtml(key) + '">طبقه ' + escapeHtml(key) + ' (' + groupedData[key].length + ' مکان)</option>';
                     });
                     $('#floorSelect').html(selectHtml);
                     var activeFloor = defaultFloor && groupedData[defaultFloor] ? defaultFloor : (floorKeys[0] || '');
@@ -2382,7 +2391,8 @@
             var stateText = stateTexts[item.PlaceState] || '';
             var isCompact = (w < 170 && h < 120);
             var boothClass = isCompact ? 'gy-booth is-compact' : 'gy-booth';
-            var boothHtml = '<div class="' + boothClass + '" style="left:' + left + 'px; top:' + top + 'px; width:' + w + 'px; height:' + h + 'px; --cat-color:' + stateColor + ';" data-id="' + item.Id + '" onclick="ShowBoothDetails(' + item.Id + ')">';
+            var boothId = Number(item.Id);
+            var boothHtml = '<div class="' + boothClass + '" style="left:' + left + 'px; top:' + top + 'px; width:' + w + 'px; height:' + h + 'px; --cat-color:' + stateColor + ';" data-id="' + escapeHtml(item.Id) + '" onclick="ShowBoothDetails(' + boothId + ')">';
             var ownershipFlag = '';
             var ownerType = item.PlaceState === 'blue' ? 'owner' : (item.PlaceState === 'green' ? 'tenant' : '');
             if (ownerType === 'owner') {
@@ -2397,14 +2407,14 @@
             boothHtml += placeTypeBadge;
             boothHtml += '<div class="gy-booth-top">';
             boothHtml += '<div class="gy-booth-icon"><i class="bi ' + activity.icon + '"></i></div>';
-            boothHtml += '<button class="gy-dots-btn" onclick="event.stopPropagation(); ShowContentDetailById(' + item.Id + ')"><i class="bi bi-three-dots-vertical"></i></button>';
+            boothHtml += '<button class="gy-dots-btn" onclick="event.stopPropagation(); ShowContentDetailById(' + boothId + ')"><i class="bi bi-three-dots-vertical"></i></button>';
             boothHtml += '</div>';
             if (!isCompact) {
-                boothHtml += '<div class="gy-booth-code">' + (item.PlaceCode || '') + '</div>';
-                boothHtml += '<div class="gy-booth-name">' + (item.PlaceName || '') + '</div>';
+                boothHtml += '<div class="gy-booth-code">' + escapeHtml(item.PlaceCode || '') + '</div>';
+                boothHtml += '<div class="gy-booth-name">' + escapeHtml(item.PlaceName || '') + '</div>';
                 boothHtml += '<div class="gy-booth-status"><span class="dot" style="background:' + stateColor + '"></span> ' + stateText + '</div>';
             }
-            boothHtml += '<div class="gy-booth-tip">' + (item.PlaceName || 'بدون نام') + '</div>';
+            boothHtml += '<div class="gy-booth-tip">' + escapeHtml(item.PlaceName || 'بدون نام') + '</div>';
             boothHtml += '</div>';
             $('#boothStage').append(boothHtml);
             colIndex++;
@@ -2443,7 +2453,7 @@
         $('#modalIcon').closest('.gy-modal').css('--cat-color', activity.color);
         $('#modalCode').text(item.PlaceCode || 'کد نامشخص');
         $('#modalName').text(item.PlaceName || 'نام نامشخص');
-        var statusHtml = '<div class="gy-status-badge ' + item.PlaceState + '"><span class="dot" style="background:' + stateColor + '"></span> ' + stateText + '</div>';
+        var statusHtml = '<div class="gy-status-badge ' + escapeHtml(item.PlaceState) + '"><span class="dot" style="background:' + stateColor + '"></span> ' + stateText + '</div>';
         $('#modalStatusRow').html(statusHtml);
         var badgesHtml = '';
         badgesHtml += '<div class="gy-modal-badge place-type ' + (placeType.type === 'PlacesAdvertisement' ? 'advertisement' : '') + '"><i class="bi ' + placeType.icon + '"></i> ' + placeType.label + '</div>';
@@ -2456,11 +2466,11 @@
         $('#modalBadges').html(badgesHtml);
         var gridHtml = '';
         gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-grid"></i> نوع فعالیت</div><div class="fval">' + activity.label + '</div></div>';
-        gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-rulers"></i> ابعاد (متر)</div><div class="fval">' + (item.Widh || 0) + ' × ' + (item.Length || 0) + '</div></div>';
+        gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-rulers"></i> ابعاد (متر)</div><div class="fval">' + escapeHtml(item.Widh || 0) + ' × ' + escapeHtml(item.Length || 0) + '</div></div>';
         gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-aspect-ratio"></i> مساحت (متر مربع)</div><div class="fval">' + ((parseFloat(item.Widh) || 0) * (parseFloat(item.Length) || 0)).toFixed(2) + '</div></div>';
-        gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-layers"></i> طبقه</div><div class="fval">' + (item.layer || 'همکف') + '</div></div>';
+        gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-layers"></i> طبقه</div><div class="fval">' + escapeHtml(item.layer || 'همکف') + '</div></div>';
         if (item.PlaceCode) {
-            gridHtml += '<div class="gy-modal-field full-width"><div class="flabel"><i class="bi bi-upc-scan"></i> کد مکان</div><div class="fval ltr">' + item.PlaceCode + '</div></div>';
+            gridHtml += '<div class="gy-modal-field full-width"><div class="flabel"><i class="bi bi-upc-scan"></i> کد مکان</div><div class="fval ltr">' + escapeHtml(item.PlaceCode) + '</div></div>';
         }
         $('#modalGrid').html(gridHtml);
         $('#boothModal').addClass('open');
