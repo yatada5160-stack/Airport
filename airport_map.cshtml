@@ -2165,6 +2165,29 @@
     }
     var stateColors = { 'red': '#dc3545', 'yellow': '#ffc107', 'green': '#28a745', 'blue': '#007bff', 'gray': '#6c757d' };
     var stateTexts = { 'red': 'کمتر از 30 روز', 'yellow': 'کمتر از 60 روز', 'green': 'کمتر از 90 روز', 'blue': 'بیشتر از 90 روز', 'gray': 'فاقد قرارداد' };
+    var airportBankInfoUrl = '@Url.Action("GetAirportBankInfo", "AirportBank", new { area = "Public" })';
+    function fetchAirportBankInfo(airportBankId, onSuccess, onError) {
+        $.ajax({ url: airportBankInfoUrl, type: 'GET', data: { airportBankId: airportBankId }, success: onSuccess, error: onError });
+    }
+    function groupByFloor(data) {
+        var floors = {};
+        $.each(data, function (i, item) {
+            var key = item.layer || 'همکف';
+            if (!floors[key]) floors[key] = [];
+            floors[key].push(item);
+        });
+        return floors;
+    }
+    function getStateColor(state) { return stateColors[state] || stateColors.gray; }
+    function getStateText(state, fallback) { return stateTexts[state] || (fallback || ''); }
+    function getOwnerType(state) { return state === 'blue' ? 'owner' : (state === 'green' ? 'tenant' : ''); }
+    function getPlaceArea(item) { return (parseFloat(item.Widh) || 0) * (parseFloat(item.Length) || 0); }
+    function findAirportById(id) {
+        for (var i = 0; i < serverAirports.length; i++) {
+            if (String(serverAirports[i].Id) === String(id)) return serverAirports[i];
+        }
+        return null;
+    }
     $(document).ready(function () {
         initMap();
         bindEvents();
@@ -2228,19 +2251,15 @@
             var id = $(this).data('id');
             var pop = $('#floorPop-' + id + ' .floor-pop-items');
             if (pop.html() !== 'در حال بارگذاری...') return;
-            var url = '@Url.Action("GetAirportBankInfo", "AirportBank", new { area = "Public" })';
-            $.ajax({
-                url: url, type: 'GET', data: { airportBankId: id }, success: function (res) {
-                    if (res.success && res.data) {
-                        var floors = {};
-                        $.each(res.data, function (i, item) { var key = item.layer || 'همکف'; if (!floors[key]) floors[key] = []; floors[key].push(item); });
-                        var html = '';
-                        $.each(floors, function (key, items) {
-                            html += '<button class="gy-floor-item" data-floor="' + key + '" data-airport="' + id + '"><div class="fnum">' + items.length + '</div><div class="ftext"><div class="flabel">طبقه ' + key + '</div><div class="fsub">' + items.length + ' مکان</div></div></button>';
-                        });
-                        if (!html) html = '<div style="padding:1rem;text-align:center;color:var(--text-faint);font-size:.8rem;">طبقه‌ای یافت نشد</div>';
-                        pop.html(html);
-                    }
+            fetchAirportBankInfo(id, function (res) {
+                if (res.success && res.data) {
+                    var floors = groupByFloor(res.data);
+                    var html = '';
+                    $.each(floors, function (key, items) {
+                        html += '<button class="gy-floor-item" data-floor="' + key + '" data-airport="' + id + '"><div class="fnum">' + items.length + '</div><div class="ftext"><div class="flabel">طبقه ' + key + '</div><div class="fsub">' + items.length + ' مکان</div></div></button>';
+                    });
+                    if (!html) html = '<div style="padding:1rem;text-align:center;color:var(--text-faint);font-size:.8rem;">طبقه‌ای یافت نشد</div>';
+                    pop.html(html);
                 }
             });
         });
@@ -2259,13 +2278,8 @@
             var id = $(this).val();
             if (id) {
                 var name = $(this).find('option:selected').text();
-                var iata = '???';
-                $.each(serverAirports, function (i, ap) {
-                    if (ap.Id == id) {
-                        iata = getIataByName(ap.NameFa);
-                        return false;
-                    }
-                });
+                var ap = findAirportById(id);
+                var iata = ap ? getIataByName(ap.NameFa) : '???';
                 openOverlay(id, name, iata);
             }
         });
@@ -2296,24 +2310,11 @@
         $('.gy-qorfeh-overlay').addClass('open');
         $('#boothStage').find('.gy-booth').remove();
         $('#emptyFloorMsg').hide();
-        var selEl = document.getElementById('airportSelect');
-        var _sIdx = -1;
-        for (var _ai = 0; _ai < serverAirports.length; _ai++) {
-            if (String(serverAirports[_ai].Id) == String(id)) { _sIdx = _ai + 1; break; }
-        }
-        if (_sIdx > 0 && _sIdx < selEl.options.length) { selEl.selectedIndex = _sIdx; }
+        if (findAirportById(id)) { $('#airportSelect').val(String(id)); }
         $('#floorSelect').html('<option>در حال بارگذاری...</option>');
-        var url = '@Url.Action("GetAirportBankInfo", "AirportBank", new { area = "Public" })';
-        $.ajax({
-            url: url, type: 'GET', data: { airportBankId: id },
-            success: function (res) {
+        fetchAirportBankInfo(id, function (res) {
                 if (res.success && res.data) {
-                    groupedData = {};
-                    $.each(res.data, function (i, item) {
-                        var key = item.layer || 'همکف';
-                        if (!groupedData[key]) groupedData[key] = [];
-                        groupedData[key].push(item);
-                    });
+                    groupedData = groupByFloor(res.data);
                     var floorKeys = Object.keys(groupedData);
                     $('#statFloors').text(floorKeys.length);
                     var selectHtml = '';
@@ -2330,9 +2331,7 @@
                     $('#floorSelect').html('');
                     $('#emptyFloorMsg').show();
                 }
-            },
-            error: function () { $('#floorSelect').html(''); alert("خطا در دریافت اطلاعات"); }
-        });
+            }, function () { $('#floorSelect').html(''); alert("خطا در دریافت اطلاعات"); });
     }
     function closeOverlay() { $('.gy-qorfeh-overlay').removeClass('open'); }
     function renderBooths(items) {
@@ -2354,9 +2353,7 @@
         }
         if (filtered.length === 0) { $('#emptyFloorMsg').show(); updateStats([]); return; }
         filtered.sort(function (a, b) {
-            var areaA = (parseFloat(a.Widh) || 0) * (parseFloat(a.Length) || 0);
-            var areaB = (parseFloat(b.Widh) || 0) * (parseFloat(b.Length) || 0);
-            return areaB - areaA;
+            return getPlaceArea(b) - getPlaceArea(a);
         });
         updateStats(filtered);
         var stageWidth = Math.min(window.innerWidth, 1500) - 128;
@@ -2378,13 +2375,13 @@
             var left = (colIndex * (maxW + gap)) + 30;
             var top = (rowIndex * (maxH + gap)) + 30;
             var activity = getActivityIcon(item.ActivityTitleId);
-            var stateColor = stateColors[item.PlaceState] || stateColors.gray;
-            var stateText = stateTexts[item.PlaceState] || '';
+            var stateColor = getStateColor(item.PlaceState);
+            var stateText = getStateText(item.PlaceState);
             var isCompact = (w < 170 && h < 120);
             var boothClass = isCompact ? 'gy-booth is-compact' : 'gy-booth';
             var boothHtml = '<div class="' + boothClass + '" style="left:' + left + 'px; top:' + top + 'px; width:' + w + 'px; height:' + h + 'px; --cat-color:' + stateColor + ';" data-id="' + item.Id + '" onclick="ShowBoothDetails(' + item.Id + ')">';
             var ownershipFlag = '';
-            var ownerType = item.PlaceState === 'blue' ? 'owner' : (item.PlaceState === 'green' ? 'tenant' : '');
+            var ownerType = getOwnerType(item.PlaceState);
             if (ownerType === 'owner') {
                 ownershipFlag = '<div class="gy-ownership-flag owner"><i class="bi bi-crown"></i><span class="gy-ownership-tip">مالک</span></div>';
             } else if (ownerType === 'tenant') {
@@ -2422,22 +2419,13 @@
     function ShowBoothDetails(boothId) {
         var item = null;
         var currentFloor = $('#floorSelect').val();
-        var airportId = $('#airportSelect').val();
         if (currentFloor && groupedData[currentFloor]) {
             item = groupedData[currentFloor].find(function (i) { return String(i.Id) === String(boothId); });
         }
         if (!item) return;
-        if (airportId) {
-            var selEl = document.getElementById('airportSelect');
-            for (var i = 0; i < serverAirports.length; i++) {
-                if (String(serverAirports[i].Id) === String(airportId)) {
-                    break;
-                }
-            }
-        }
         var activity = getActivityIcon(item.ActivityTitleId);
-        var stateColor = stateColors[item.PlaceState] || stateColors.gray;
-        var stateText = stateTexts[item.PlaceState] || 'نامشخص';
+        var stateColor = getStateColor(item.PlaceState);
+        var stateText = getStateText(item.PlaceState, 'نامشخص');
         var placeType = getPlaceType(item);
         $('#modalIcon').html('<i class="bi ' + activity.icon + '"></i>');
         $('#modalIcon').closest('.gy-modal').css('--cat-color', activity.color);
@@ -2447,7 +2435,7 @@
         $('#modalStatusRow').html(statusHtml);
         var badgesHtml = '';
         badgesHtml += '<div class="gy-modal-badge place-type ' + (placeType.type === 'PlacesAdvertisement' ? 'advertisement' : '') + '"><i class="bi ' + placeType.icon + '"></i> ' + placeType.label + '</div>';
-        var ownerType = item.PlaceState === 'blue' ? 'owner' : (item.PlaceState === 'green' ? 'tenant' : '');
+        var ownerType = getOwnerType(item.PlaceState);
         if (ownerType === 'owner') {
             badgesHtml += '<div class="gy-modal-badge ownership"><i class="bi bi-crown"></i> مالک</div>';
         } else if (ownerType === 'tenant') {
@@ -2457,7 +2445,7 @@
         var gridHtml = '';
         gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-grid"></i> نوع فعالیت</div><div class="fval">' + activity.label + '</div></div>';
         gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-rulers"></i> ابعاد (متر)</div><div class="fval">' + (item.Widh || 0) + ' × ' + (item.Length || 0) + '</div></div>';
-        gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-aspect-ratio"></i> مساحت (متر مربع)</div><div class="fval">' + ((parseFloat(item.Widh) || 0) * (parseFloat(item.Length) || 0)).toFixed(2) + '</div></div>';
+        gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-aspect-ratio"></i> مساحت (متر مربع)</div><div class="fval">' + getPlaceArea(item).toFixed(2) + '</div></div>';
         gridHtml += '<div class="gy-modal-field"><div class="flabel"><i class="bi bi-layers"></i> طبقه</div><div class="fval">' + (item.layer || 'همکف') + '</div></div>';
         if (item.PlaceCode) {
             gridHtml += '<div class="gy-modal-field full-width"><div class="flabel"><i class="bi bi-upc-scan"></i> کد مکان</div><div class="fval ltr">' + item.PlaceCode + '</div></div>';
