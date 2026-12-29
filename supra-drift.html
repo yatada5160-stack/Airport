@@ -363,18 +363,23 @@ function buildSign(isLeft){
     const boardGeo=new THREE.PlaneGeometry(1,1);
     signGeoCache={poleGeo,boardGeo};
   }
+  if(!signGeoCache.poleMat)signGeoCache.poleMat=new THREE.MeshStandardMaterial({color:0x888e96,metalness:.6,roughness:.4});
+  const key=isLeft?'texL':'texR';
+  if(!signGeoCache[key]){
+    const cv=document.createElement('canvas');cv.width=cv.height=64;
+    const cx=cv.getContext('2d');
+    cx.fillStyle='#f4a420';cx.fillRect(0,0,64,64);
+    cx.strokeStyle='#222';cx.lineWidth=5;cx.strokeRect(3,3,58,58);
+    cx.fillStyle='#222';cx.font='bold 40px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText(isLeft?'↰':'↱',32,34);
+    const tex=new THREE.CanvasTexture(cv);
+    signGeoCache[key]=new THREE.MeshStandardMaterial({map:tex,side:THREE.DoubleSide,roughness:.5});
+  }
   const grp=new THREE.Group();
-  const pole=new THREE.Mesh(signGeoCache.poleGeo,new THREE.MeshStandardMaterial({color:0x888e96,metalness:.6,roughness:.4}));
+  const pole=new THREE.Mesh(signGeoCache.poleGeo,signGeoCache.poleMat);
   pole.position.y=1.2;
   grp.add(pole);
-  const cv=document.createElement('canvas');cv.width=cv.height=64;
-  const cx=cv.getContext('2d');
-  cx.fillStyle='#f4a420';cx.fillRect(0,0,64,64);
-  cx.strokeStyle='#222';cx.lineWidth=5;cx.strokeRect(3,3,58,58);
-  cx.fillStyle='#222';cx.font='bold 40px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
-  cx.fillText(isLeft?'↰':'↱',32,34);
-  const tex=new THREE.CanvasTexture(cv);
-  const board=new THREE.Mesh(signGeoCache.boardGeo,new THREE.MeshStandardMaterial({map:tex,side:THREE.DoubleSide,roughness:.5}));
+  const board=new THREE.Mesh(signGeoCache.boardGeo,signGeoCache[key]);
   board.position.y=2.3;
   board.rotation.z=Math.PI/4;
   grp.add(board);
@@ -665,9 +670,10 @@ function updateCar(dt,input){
     /* امتیاز */
     const nearRail=pos&&Math.abs(CAR.off)>pos.roadW-2.4?1.6:1;
     const rate=(slipDeg/45)*CAR.sp*.9*nearRail;
-    addDriftScore(rate*dt,slipDeg);
+    addDriftScore(rate*dt,slipDeg,dt);
   }else{
     if(wasDrift&&CAR.driftT>0){
+      if(CAR.driftT>longDrift)longDrift=CAR.driftT;
       if(CAR.driftT>1.2)popup('دریفت '+CAR.driftT.toFixed(1)+' ثانیه!');
     }
     CAR.driftT=Math.max(0,CAR.driftT-dt*2);
@@ -699,12 +705,11 @@ function roadPosAt(x,z){
 /* ---------------- امتیاز و کومبو ---------------- */
 let score=0,combo=1,comboMul=1,comboGrace=0,bestCombo=1,longDrift=0,curDriftLen=0,driftScoreAcc=0;
 let dist=0,lastPos=null,topSpd=0,bestAngle=0;
-function addDriftScore(pts,slipDeg){
+function addDriftScore(pts,slipDeg,dt){
   comboGrace=1.4;
-  curDriftLen+=1/60;
-  if(curDriftLen>longDrift)longDrift=curDriftLen;
+  if(CAR.driftT>longDrift)longDrift=CAR.driftT;
   if(comboGrace>0&&combo<10){
-    comboT+=1/60;
+    comboT+=dt;
     if(comboT>2.5){comboT=0;combo=Math.min(10,combo+1);if(combo>bestCombo)bestCombo=combo;sfx('combo')}
   }
   const earned=pts*combo;
@@ -945,7 +950,7 @@ function gameOver(why){
   gameState='over';
   const kmh=Math.round(topSpd*3.6);
   const res={
-    score:Math.floor(score),dist:Math.floor(dist),longDrift:curDriftLen>longDrift?curDriftLen:longDrift,
+    score:Math.floor(score),dist:Math.floor(dist),longDrift:longDrift,
     combo:bestCombo,angle:Math.round(bestAngle),speed:kmh
   };
   const news=[];
@@ -1073,8 +1078,18 @@ function startGame(){
   CAR.crashed=false;
   score=0;combo=1;comboT=0;bestCombo=1;longDrift=0;curDriftLen=0;driftScoreAcc=0;
   dist=0;topSpd=0;bestAngle=0;lastPos=null;
-  for(const s of skids){scene.remove(s.m)}skids.length=0;
-  for(const s of smokes){scene.remove(s.m)}smokes.length=0;
+  /* ریست آسیب بدنه */
+  {
+    const body=carMesh.userData.body;
+    body.rotation.z=0;body.rotation.x=0;
+    body.scale.y=1;body.position.y=0;
+    carMesh.userData.bodyMat.color.set(GAR.color);
+    carMesh.userData.bodyMat.roughness=.32;
+    const ws=carMesh.userData.wheels;
+    ws[0].rotation.z=0;ws[1].rotation.z=0;
+  }
+  for(const s of skids){scene.remove(s.m);s.m.geometry.dispose()}skids.length=0;
+  for(const s of smokes){scene.remove(s.m);s.m.material.dispose()}smokes.length=0;
   gameState='play';
   document.getElementById('menu').style.display='none';
   document.getElementById('gameover').style.display='none';
