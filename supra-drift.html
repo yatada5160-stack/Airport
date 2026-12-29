@@ -213,7 +213,33 @@ function addNode(){
   const ny=prev.y+slope*STEP;
   nodes.push({x:nx,y:ny,z:nz,ang,curv:sec.curv,roadW:sec.w,i:n});
 }
-/* سکشن‌های جاده: هر کدام چند نود با انحنا و شیب مشخص — procedural بی‌نهایت */
+
+/* ---------------- نوفه Perlin برای زمین ---------------- */
+const PERM=new Uint8Array(512);
+(()=>{const p=[];for(let i=0;i<256;i++)p[i]=i;
+  let sd=911;const rnd2=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+  for(let i=255;i>0;i--){const j=Math.floor(rnd2()*(i+1));const t=p[i];p[i]=p[j];p[j]=t}
+  for(let i=0;i<512;i++)PERM[i]=p[i&255];
+})();
+function fade(t){return t*t*t*(t*(t*6-15)+10)}
+function grad2(h,x,y){
+  switch(h&3){case 0:return x+y;case 1:return -x+y;case 2:return x-y;default:return -x-y}
+}
+function perlin2(x,y){
+  const X=Math.floor(x)&255,Y=Math.floor(y)&255;
+  x-=Math.floor(x);y-=Math.floor(y);
+  const u=fade(x),v=fade(y);
+  const aa=PERM[PERM[X]+Y],ab=PERM[PERM[X]+Y+1],ba=PERM[PERM[X+1]+Y],bb=PERM[PERM[X+1]+Y+1];
+  const r1=grad2(aa,x,y)*(1-u)+grad2(ba,x-1,y)*u;
+  const r2=grad2(ab,x,y-1)*(1-u)+grad2(bb,x-1,y-1)*u;
+  return r1*(1-v)+r2*v;
+}
+/* fbm چند اکتاور */
+function terrainNoise(x,z){
+  return perlin2(x*.008,z*.008)*22+perlin2(x*.025,z*.025)*7+perlin2(x*.09,z*.09)*1.8;
+}
+
+/* سکشن‌های جاده */
 const secs=[];
 function difficultyAt(n){
   return Math.min(1,n*STEP/12000);   /* هر ۱۲ کیلومتر کامل می‌شه */
@@ -260,6 +286,8 @@ const treeMat2=new THREE.MeshStandardMaterial({color:0x3a7a30,roughness:1});
 const trunkMat=new THREE.MeshStandardMaterial({color:0x4a3826,roughness:1});
 const rockMat=new THREE.MeshStandardMaterial({color:0x707078,roughness:1});
 const groundMat=new THREE.MeshStandardMaterial({color:0x3d6b33,roughness:1});
+const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});
+function smoothstepJS(a,b,x){const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
 
 const chunks=new Map();  /* key: chunkIndex -> {group, nodeStart} */
 function buildChunk(ci){
@@ -383,13 +411,48 @@ function buildChunk(ci){
       g.add(rock);
     }
   }
-  /* زمین زیر چانک */
+  /* زمین کوهستانی با نوفه Perlin — مسطح نزدیک جاده، کوهستانی دورتر */
   const mid=nodes[start+Math.floor(CHUNK/2)];
   if(mid){
-    const gr=new THREE.Mesh(new THREE.PlaneGeometry(160,CHUNK*STEP+40),groundMat);
-    gr.rotation.x=-Math.PI/2;
-    gr.position.set(mid.x,mid.y-.6,mid.z);
-    gr.rotation.z=-mid.ang;
+    const W=210,L=CHUNK*STEP+70;
+    const segU=SET.quality===0?10:16,segV=SET.quality===0?14:20;
+    const geo=new THREE.PlaneGeometry(W,L,segV,segU);
+    geo.rotateX(-Math.PI/2);
+    const posA=geo.attributes.position;
+    const colors=new Float32Array(posA.count*3);
+    const sinM=Math.sin(mid.ang),cosM=Math.cos(mid.ang);
+    for(let vi=0;vi<posA.count;vi++){
+      const lv=posA.getX(vi),lu=posA.getZ(vi);
+      /* تبدیل به جهانی — چرخش حول محور y مثل rotation.z بعد از rotateX */
+      const wx=mid.x+lv*cosM+lu*sinM;
+      const wz=mid.z-lv*sinM+lu*cosM;
+      /* ارتفاع جاده در این امتداد — تقریب از نودهای چانک */
+      const ni=clamp(start+Math.round((lu+L/2)/STEP),start,start+CHUNK);
+      const rnd_=nodes[ni]||mid;
+      const roadY=rnd_.y;
+      /* فاصله جانبی تقریبی از مرکز جاده */
+      const latd=Math.abs(lv);
+      const mountain=Math.max(0,terrainNoise(wx,wz))+Math.max(0,perlin2(wx*.004+99,wz*.004+99))*55+Math.max(0,perlin2(wx*.002+33,wz*.002+33))*30;
+      /* نزدیک جاده: هم‌تراز با جاده؛ دورتر: کوه بلند می‌شه */
+      const blend=smoothstepJS(6.5,30,latd);
+      const h=roadY-.18+mountain*blend*blend+(latd>8?perlin2(wx*.05,wz*.05)*1.2*blend:0);
+      posA.setY(vi,h-(mid.y-.7));
+      /* رنگ بر اساس ارتفاع نسبی: سبز دره، خاکی، صخره، برف */
+      const rel=mountain*blend*blend;
+      let cr,cg2,cb;
+      if(rel>26){cr=.92;cg2=.93;cb=.96}       /* برف */
+      else if(rel>13){cr=.45;cg2=.42;cb=.44}   /* صخره */
+      else if(rel>6){cr=.32;cg2=.42;cb=.26;const t2=(rel-6)/7;cr=cr+(0.45-cr)*t2;cg2=cg2+(.42-cg2)*t2;cb=cb+(.44-cb)*t2}  /* خاکی-صخره */
+      else{cr=.24;cg2=.42;cb=.2;const t3=clamp(rel/6,0,1);cr+=t3*.08;cg2+=0;cb+=0}  /* سبز */
+      /* تنوع ریز رنگ با نوفه */
+      const vr=perlin2(wx*.15,wz*.15)*.05;
+      colors[vi*3]=cr+vr;colors[vi*3+1]=cg2+vr;colors[vi*3+2]=cb+vr;
+    }
+    geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+    geo.computeVertexNormals();
+    const gr=new THREE.Mesh(geo,terrainMat);
+    gr.position.set(mid.x,mid.y-.7,mid.z);
+    gr.rotation.y=mid.ang;
     gr.receiveShadow=true;
     g.add(gr);
   }
