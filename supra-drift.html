@@ -426,12 +426,21 @@ function buildChunk(ci){
       /* تبدیل به جهانی — چرخش حول محور y مثل rotation.z بعد از rotateX */
       const wx=mid.x+lv*cosM+lu*sinM;
       const wz=mid.z-lv*sinM+lu*cosM;
-      /* ارتفاع جاده در این امتداد — تقریب از نودهای چانک */
-      const ni=clamp(start+Math.round((lu+L/2)/STEP),start,start+CHUNK);
-      const rnd_=nodes[ni]||mid;
-      const roadY=rnd_.y;
-      /* فاصله جانبی تقریبی از مرکز جاده */
-      const latd=Math.abs(lv);
+      /* نزدیک‌ترین نود جاده — دقیق، نه تقریب صفحه */
+      let roadY=mid.y,latd=999,bestD=1e18;
+      for(let q=start-2;q<=start+CHUNK+2;q++){
+        const nd2=nodes[q];
+        if(!nd2)continue;
+        const ddx=wx-nd2.x,ddz=wz-nd2.z;
+        const dd=ddx*ddx+ddz*ddz;
+        if(dd<bestD){
+          bestD=dd;
+          roadY=nd2.y;
+          /* فاصله جانبی واقعی در دستگاه نود */
+          const rx=Math.cos(nd2.ang),rz=-Math.sin(nd2.ang);
+          latd=Math.abs(ddx*rx+ddz*rz);
+        }
+      }
       const mountain=Math.max(0,terrainNoise(wx,wz))+Math.max(0,perlin2(wx*.004+99,wz*.004+99))*55+Math.max(0,perlin2(wx*.002+33,wz*.002+33))*30;
       /* نزدیک جاده: هم‌تراز با جاده؛ دورتر: کوه بلند می‌شه */
       const blend=smoothstepJS(6.5,30,latd);
