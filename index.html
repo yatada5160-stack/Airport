@@ -277,8 +277,8 @@ for(let i=0;i<CHUNK*VISCHUNKS+10;i++)addNode();
 /* مش جاده به‌صورت چانک */
 const roadMat=new THREE.MeshStandardMaterial({color:0x3c3c44,roughness:.94});
 const shoulderMat=new THREE.MeshStandardMaterial({color:0x8a8578,roughness:1});
-const lineMat=new THREE.MeshBasicMaterial({color:0xd8c840});
-const edgeMat=new THREE.MeshBasicMaterial({color:0xd8d8d8});
+const lineMat=new THREE.MeshBasicMaterial({color:0xd8c840,side:THREE.DoubleSide});
+const edgeMat=new THREE.MeshBasicMaterial({color:0xd8d8d8,side:THREE.DoubleSide});
 const railMat=new THREE.MeshStandardMaterial({color:0xb8bcc4,metalness:.6,roughness:.4,side:THREE.DoubleSide});
 const railPostMat=new THREE.MeshStandardMaterial({color:0x777c84,roughness:.8});
 const treeMat=new THREE.MeshStandardMaterial({color:0x2a5a26,roughness:1});
@@ -318,10 +318,10 @@ function buildChunk(ci){
     railR.push({x:nd.x+dx*(hw+1.1),y:nd.y,z:nd.z+dz*(hw+1.1)});
     if(k>0){
       const a=(k-1)*2,b=k*2;
-      idx.push(a,a+1,b,b,a+1,b+1);
-      lineI.push(a,a+1,b,b,a+1,b+1);
-      edgeI.push(a,a+1,b,b,a+1,b+1);
-      shI.push(a,a+1,b,b,a+1,b+1);
+      idx.push(a,b,a+1,b,b+1,a+1);
+      lineI.push(a,b,a+1,b,b+1,a+1);
+      edgeI.push(a,b,a+1,b,b+1,a+1);
+      shI.push(a,b,a+1,b,b+1,a+1);
     }
   }
   function strip(v,i,mat){
@@ -346,8 +346,8 @@ function buildChunk(ci){
   for(let k=1;k<=CHUNK;k++){
     const l0=(k-1)*4,l1=k*4;
     /* چپ: نقاط 0,1 / راست: نقاط 2,3 */
-    shIx.push(l0,l0+1,l1,l1,l0+1,l1+1);
-    shIx.push(l0+2,l0+3,l1+2,l1+2,l0+3,l1+3);
+    shIx.push(l0,l1,l0+1,l1,l1+1,l0+1);
+    shIx.push(l0+2,l1+2,l0+3,l1+2,l1+3,l0+3);
   }
   shGeo.setAttribute('position',new THREE.Float32BufferAttribute(shV,3));
   shGeo.setIndex(shIx);
@@ -360,8 +360,8 @@ function buildChunk(ci){
   const eIx=[];
   for(let k=1;k<=CHUNK;k++){
     const l0=(k-1)*4,l1=k*4;
-    eIx.push(l0,l0+1,l1,l1,l0+1,l1+1);
-    eIx.push(l0+2,l0+3,l1+2,l1+2,l0+3,l1+3);
+    eIx.push(l0,l1,l0+1,l1,l1+1,l0+1);
+    eIx.push(l0+2,l1+2,l0+3,l1+2,l1+3,l0+3);
   }
   eGeo.setAttribute('position',new THREE.Float32BufferAttribute(edgeV,3));
   eGeo.setIndex(eIx);
@@ -414,8 +414,8 @@ function buildChunk(ci){
   /* زمین کوهستانی با نوفه Perlin — مسطح نزدیک جاده، کوهستانی دورتر */
   const mid=nodes[start+Math.floor(CHUNK/2)];
   if(mid){
-    const W=210,L=CHUNK*STEP+70;
-    const segU=SET.quality===0?10:16,segV=SET.quality===0?14:20;
+    const W=210,L=CHUNK*STEP+30;
+    const segU=SET.quality===0?18:26,segV=SET.quality===0?24:34;
     const geo=new THREE.PlaneGeometry(W,L,segV,segU);
     geo.rotateX(-Math.PI/2);
     const posA=geo.attributes.position;
@@ -428,7 +428,7 @@ function buildChunk(ci){
       const wz=mid.z-lv*sinM+lu*cosM;
       /* نزدیک‌ترین نود جاده — دقیق، نه تقریب صفحه */
       let roadY=mid.y,latd=999,bestD=1e18;
-      for(let q=start-2;q<=start+CHUNK+2;q++){
+      for(let q=Math.max(0,start-30);q<=start+CHUNK+30;q++){
         const nd2=nodes[q];
         if(!nd2)continue;
         const ddx=wx-nd2.x,ddz=wz-nd2.z;
@@ -443,8 +443,8 @@ function buildChunk(ci){
       }
       const mountain=Math.max(0,terrainNoise(wx,wz))+Math.max(0,perlin2(wx*.004+99,wz*.004+99))*55+Math.max(0,perlin2(wx*.002+33,wz*.002+33))*30;
       /* نزدیک جاده: هم‌تراز با جاده؛ دورتر: کوه بلند می‌شه */
-      const blend=smoothstepJS(6.5,30,latd);
-      const h=roadY-.18+mountain*blend*blend+(latd>8?perlin2(wx*.05,wz*.05)*1.2*blend:0);
+      const blend=smoothstepJS(9,40,latd);
+      const h=roadY-.12+mountain*blend*blend+(latd>11?perlin2(wx*.05,wz*.05)*1.2*blend:0);
       posA.setY(vi,h-(mid.y-.7));
       /* رنگ بر اساس ارتفاع نسبی: سبز دره، خاکی، صخره، برف */
       const rel=mountain*blend*blend;
