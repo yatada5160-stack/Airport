@@ -356,6 +356,31 @@ const tileGeosStraight=buildGeoSet(MESH_STRAIGHT);
 }
 /* سیستم چانک = تایل */
 const chunks=new Map();
+let signGeoCache=null;
+function buildSign(isLeft){
+  if(!signGeoCache){
+    const poleGeo=new THREE.CylinderGeometry(.06,.06,2.4,6);
+    const boardGeo=new THREE.PlaneGeometry(1,1);
+    signGeoCache={poleGeo,boardGeo};
+  }
+  const grp=new THREE.Group();
+  const pole=new THREE.Mesh(signGeoCache.poleGeo,new THREE.MeshStandardMaterial({color:0x888e96,metalness:.6,roughness:.4}));
+  pole.position.y=1.2;
+  grp.add(pole);
+  const cv=document.createElement('canvas');cv.width=cv.height=64;
+  const cx=cv.getContext('2d');
+  cx.fillStyle='#f4a420';cx.fillRect(0,0,64,64);
+  cx.strokeStyle='#222';cx.lineWidth=5;cx.strokeRect(3,3,58,58);
+  cx.fillStyle='#222';cx.font='bold 40px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+  cx.fillText(isLeft?'↰':'↱',32,34);
+  const tex=new THREE.CanvasTexture(cv);
+  const board=new THREE.Mesh(signGeoCache.boardGeo,new THREE.MeshStandardMaterial({map:tex,side:THREE.DoubleSide,roughness:.5}));
+  board.position.y=2.3;
+  board.rotation.z=Math.PI/4;
+  grp.add(board);
+  grp.scale.setScalar(1.6);
+  return grp;
+}
 function buildChunk(ci){
   if(chunks.has(ci))return chunks.get(ci);
   ensureTiles(ci);
@@ -371,6 +396,15 @@ function buildChunk(ci){
   g.scale.set(t.v==='R'?-TILE_SCALE:TILE_SCALE,TILE_SCALE,TILE_SCALE);
   g.rotation.y=t.rot;
   g.position.set(t.x,0,t.z);
+  /* تابلوی هشدار پیچ نزدیک ورودی */
+  if(PIECES[t.type].geo==='corner'){
+    const sign=buildSign(t.type==='cornerL');
+    const sx=t.v==='R'?-3.4:3.4;
+    const rp=rotXZ(t.rot,sx,-2.2);
+    sign.position.set(t.x+rp[0]*TILE_SCALE,0,t.z+rp[1]*TILE_SCALE);
+    sign.rotation.y=t.rot+(t.v==='R'?Math.PI:0);
+    g.add(sign);
+  }
   scene.add(g);
   chunks.set(ci,{group:g,start:t.nodeStart});
   return chunks.get(ci);
@@ -892,6 +926,19 @@ function crash(why){
   CAR.crashed=true;
   sfx('crash');
   camShake=1.4;
+  /* آسیب دیدگی بدنه */
+  const body=carMesh.userData.body;
+  body.rotation.z=.28+Math.random()*.2;
+  body.rotation.x=-.1;
+  body.scale.y=.86;
+  body.position.y-=.06;
+  carMesh.userData.bodyMat.color.multiplyScalar(.55);
+  carMesh.userData.bodyMat.roughness=.8;
+  /* انفجار دود و جرقه */
+  for(let i=0;i<26;i++)spawnSmoke(CAR.x+(Math.random()-.5)*2,CAR.y+.5+Math.random(),CAR.z+(Math.random()-.5)*2,true);
+  /* چرخ‌ها کج بشن */
+  const ws=carMesh.userData.wheels;
+  ws[0].rotation.z=.3;ws[1].rotation.z=-.25;
   setTimeout(()=>gameOver(why),900);
 }
 function gameOver(why){
@@ -974,7 +1021,7 @@ let lastT=0;
 function tick(ts){
   requestAnimationFrame(tick);
   const dt=Math.min((ts-lastT)/1000,.033);lastT=ts;
-  if(gameState==='play'&&!CAR.crashed){
+  if(gameState==='play'){
     pollInput();
     for(let sub=0;sub<2;sub++)updateCar(dt/2,inputRef);
     /* مسافت */
